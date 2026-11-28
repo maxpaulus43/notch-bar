@@ -63,17 +63,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         triggerPanel.attach(to: geometry)
 
         let multiDisplay = NSScreen.screens.count > 1 && AXIsProcessTrusted()
-        if multiDisplay {
-            focusNotchedMenuBar(on: geometry)
-        }
+        let savedCursor = multiDisplay ? focusNotchedMenuBar(on: geometry) : nil
 
         isOpen = true
         triggerPanel.isBarOpen = true
 
         Task { @MainActor [weak self] in
             if multiDisplay {
+                // Let HID process the click first, then warp back and re-associate to cancel the 250ms freeze.
+                try? await Task.sleep(for: .milliseconds(15))
+                if let savedCursor {
+                    CGWarpMouseCursorPosition(savedCursor)
+                    CGAssociateMouseAndMouseCursorPosition(1)
+                }
                 // Give WindowServer a moment to switch the active menu bar to the notched display.
-                try? await Task.sleep(for: .milliseconds(120))
+                try? await Task.sleep(for: .milliseconds(105))
             }
             let scan = await StatusItemScanner.scanHiddenItems(on: geometry)
             guard let self, self.isOpen else { return }
@@ -101,24 +105,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Clicks the empty menu bar strip just left of the notch so macOS moves active menu-bar
-    /// focus to the notched display, then restores the pointer via the same event queue (FIFO)
-    /// to avoid CGWarpMouseCursorPosition's 250ms mouse-freeze suppression interval.
-    private func focusNotchedMenuBar(on geometry: NotchGeometry) {
+    /// focus to the notched display; returns the original pointer location for restore.
+    private func focusNotchedMenuBar(on geometry: NotchGeometry) -> CGPoint? {
         let original = CGEvent(source: nil)?.location
         let point = CGPoint(x: geometry.notchRect.minX - 4, y: geometry.cgTopY + 6)
-        guard let src = CGEventSource(stateID: .hidSystemState) else { return }
-        src.localEventsSuppressionInterval = 0
-
-        guard let down = CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
+        guard let src = CGEventSource(stateID: .hidSystemState),
+              let down = CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
               let up = CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)
-        else { return }
+        else { return nil }
 
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
-        if let original,
-           let restore = CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: original, mouseButton: .left) {
-            restore.post(tap: .cghidEventTap)
-        }
+        return original
     }
 
     private func showContextMenu(event: NSEvent, view: NSView) {
