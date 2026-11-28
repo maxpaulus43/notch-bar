@@ -101,18 +101,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Clicks the empty menu bar strip just left of the notch so macOS moves active menu-bar
-    /// focus to the notched display, then immediately restores the pointer position.
+    /// focus to the notched display, then restores the pointer via the same event queue (FIFO)
+    /// to avoid CGWarpMouseCursorPosition's 250ms mouse-freeze suppression interval.
     private func focusNotchedMenuBar(on geometry: NotchGeometry) {
         let original = CGEvent(source: nil)?.location
         let point = CGPoint(x: geometry.notchRect.minX - 4, y: geometry.cgTopY + 6)
-        guard let src = CGEventSource(stateID: .hidSystemState),
-              let down = CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
+        guard let src = CGEventSource(stateID: .hidSystemState) else { return }
+        src.localEventsSuppressionInterval = 0
+
+        guard let down = CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
               let up = CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)
         else { return }
+
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
-        if let original {
-            CGWarpMouseCursorPosition(original)
+        if let original,
+           let restore = CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: original, mouseButton: .left) {
+            restore.post(tap: .cghidEventTap)
         }
     }
 
