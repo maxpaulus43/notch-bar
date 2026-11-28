@@ -46,5 +46,8 @@ cat > "${OUT_DIR}/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-codesign --force --deep --sign - "${OUT_DIR}"
-echo "Built ${OUT_DIR}"
+# Prefer a local Apple Development certificate so macOS TCC permissions survive rebuilds.
+SIGN_ID="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development:/ {print $2; exit}')}"
+SIGN_ID="${SIGN_ID:--}"
+codesign --force --deep --sign "${SIGN_ID}" "${OUT_DIR}"
+echo "Built ${OUT_DIR} (signed with: ${SIGN_ID})"

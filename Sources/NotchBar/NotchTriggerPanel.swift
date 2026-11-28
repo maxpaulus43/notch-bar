@@ -4,8 +4,6 @@ import AppKit
 final class NotchTriggerPanel: NSPanel {
     private let tabView = NotchTabView()
 
-    override var canBecomeKey: Bool { true }
-
     var isBarOpen: Bool = false {
         didSet { tabView.isOpen = isBarOpen }
     }
@@ -85,6 +83,10 @@ private final class NotchTabView: NSView {
 
     override func mouseExited(with event: NSEvent) {
         isHovered = false
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
     }
 
     override func mouseDown(with event: NSEvent) {

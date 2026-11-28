@@ -4,9 +4,37 @@ import CoreGraphics
 import ServiceManagement
 
 @MainActor
+private final class ScreenFocusWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+
+    init() {
+        super.init(
+            contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        level = .floating
+        // Intentionally omit .canJoinAllSpaces and .nonactivatingPanel so making this window key
+        // switches macOS's active Space/menu bar to the notched display.
+    }
+
+    func focus(screen: NSScreen) {
+        setFrameOrigin(NSPoint(x: screen.frame.midX, y: screen.frame.midY))
+        NSApp.activate(ignoringOtherApps: true)
+        makeKeyAndOrderFront(nil)
+    }
+}
+
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var triggerPanel: NotchTriggerPanel!
     private let barPanel = NotchBarPanel()
+    private let focusWindow = ScreenFocusWindow()
     private lazy var onboarding = OnboardingWindowController()
     private var currentGeometry: NotchGeometry?
     private var isOpen = false
@@ -64,8 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let needsDisplayFocus = (NSScreen.main != screen)
         if needsDisplayFocus {
-            NSApp.activate()
-            triggerPanel.makeKeyAndOrderFront(nil)
+            focusWindow.focus(screen: screen)
         }
 
         isOpen = true
@@ -74,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor [weak self] in
             if needsDisplayFocus {
                 // Give WindowServer a moment to un-dim the notched display's menu bar before capturing.
-                try? await Task.sleep(for: .milliseconds(80))
+                try? await Task.sleep(for: .milliseconds(100))
             }
             let scan = await StatusItemScanner.scanHiddenItems(on: geometry)
             guard let self, self.isOpen else { return }
@@ -96,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onDismiss: { [weak self] in
                     self?.isOpen = false
                     self?.triggerPanel.isBarOpen = false
+                    self?.focusWindow.orderOut(nil)
                 }
             )
         }
