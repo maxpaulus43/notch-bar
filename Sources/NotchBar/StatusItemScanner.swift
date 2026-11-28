@@ -27,7 +27,8 @@ struct StatusWindowInfo: Equatable, Sendable {
     let isOnScreen: Bool
 }
 
-struct HiddenStatusItem: Sendable {
+// NSImage is Sendable on macOS 26 SDK but not macOS 15 SDK; images here are immutable CGImage-backed snapshots.
+struct HiddenStatusItem: @unchecked Sendable {
     let window: StatusWindowInfo
     let image: NSImage?
     /// 0-based left-to-right index among all status windows on the same screen with the same windowName.
