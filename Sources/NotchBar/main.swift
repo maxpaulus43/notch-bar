@@ -58,14 +58,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             barPanel.dismiss()
             return
         }
-        guard let geometry = StatusItemScanner.findNotchedScreen()?.geometry else { return }
+        guard let (screen, geometry) = StatusItemScanner.findNotchedScreen() else { return }
         currentGeometry = geometry
         triggerPanel.attach(to: geometry)
+
+        let needsDisplayFocus = (NSScreen.main != screen)
+        if needsDisplayFocus {
+            NSApp.activate()
+            triggerPanel.makeKeyAndOrderFront(nil)
+        }
 
         isOpen = true
         triggerPanel.isBarOpen = true
 
         Task { @MainActor [weak self] in
+            if needsDisplayFocus {
+                // Give WindowServer a moment to un-dim the notched display's menu bar before capturing.
+                try? await Task.sleep(for: .milliseconds(80))
+            }
             let scan = await StatusItemScanner.scanHiddenItems(on: geometry)
             guard let self, self.isOpen else { return }
             self.barPanel.show(

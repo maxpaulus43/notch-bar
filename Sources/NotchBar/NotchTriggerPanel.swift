@@ -4,6 +4,8 @@ import AppKit
 final class NotchTriggerPanel: NSPanel {
     private let tabView = NotchTabView()
 
+    override var canBecomeKey: Bool { true }
+
     var isBarOpen: Bool = false {
         didSet { tabView.isOpen = isBarOpen }
     }
