@@ -3,6 +3,7 @@ set -euo pipefail
 
 APP_NAME="NotchBar"
 BUNDLE_ID="com.notchbar.app"
+VERSION="${VERSION:-0.2.0}"
 OUT_DIR="build/${APP_NAME}.app"
 ICONSET_DIR="build/${APP_NAME}.iconset"
 
@@ -33,9 +34,9 @@ cat > "${OUT_DIR}/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.2.0</string>
+    <string>${VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>${VERSION}</string>
     <key>LSMinimumSystemVersion</key>
     <string>15.0</string>
     <key>LSUIElement</key>
