@@ -3,7 +3,7 @@ set -euo pipefail
 
 APP_NAME="NotchBar"
 BUNDLE_ID="com.notchbar.app"
-VERSION="${VERSION:-0.2.2}"
+VERSION="${VERSION:-0.2.3}"
 OUT_DIR="build/${APP_NAME}.app"
 ICONSET_DIR="build/${APP_NAME}.iconset"
 
