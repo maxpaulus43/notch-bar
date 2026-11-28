@@ -7,10 +7,8 @@ A minimal macOS utility that attaches a subtle dropdown tab (`⌄`) directly ben
 ### Homebrew (macOS 15+, Apple Silicon)
 
 ```bash
-brew install --cask --no-quarantine maxpaulus43/tap/notch-bar
+brew install --cask maxpaulus43/tap/notch-bar
 ```
-
-*(Uses `--no-quarantine` because releases are not yet Apple-notarized.)*
 
 ### Build from source
 

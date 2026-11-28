@@ -47,8 +47,16 @@ cat > "${OUT_DIR}/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# Prefer a local Apple Development certificate so macOS TCC permissions survive rebuilds.
-SIGN_ID="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development:/ {print $2; exit}')}"
+# Prefer Developer ID Application (with hardened runtime for notarization), then Apple Development, then ad-hoc.
+SIGN_ID="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application:/ {print $2; exit}')}"
+if [[ -z "${SIGN_ID}" ]]; then
+    SIGN_ID="$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development:/ {print $2; exit}')"
+fi
 SIGN_ID="${SIGN_ID:--}"
-codesign --force --deep --sign "${SIGN_ID}" "${OUT_DIR}"
+
+if [[ "${SIGN_ID}" == Developer\ ID\ Application:* ]]; then
+    codesign --force --deep --options runtime --timestamp --sign "${SIGN_ID}" "${OUT_DIR}"
+else
+    codesign --force --deep --sign "${SIGN_ID}" "${OUT_DIR}"
+fi
 echo "Built ${OUT_DIR} (signed with: ${SIGN_ID})"
