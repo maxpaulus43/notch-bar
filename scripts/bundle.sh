@@ -4,13 +4,18 @@ set -euo pipefail
 APP_NAME="NotchBar"
 BUNDLE_ID="com.notchbar.app"
 OUT_DIR="build/${APP_NAME}.app"
+ICONSET_DIR="build/${APP_NAME}.iconset"
 
 swift build -c release
 BIN_PATH="$(swift build -c release --show-bin-path)/${APP_NAME}"
 
-rm -rf "${OUT_DIR}"
-mkdir -p "${OUT_DIR}/Contents/MacOS"
+rm -rf "${OUT_DIR}" "${ICONSET_DIR}"
+mkdir -p "${OUT_DIR}/Contents/MacOS" "${OUT_DIR}/Contents/Resources"
 cp "${BIN_PATH}" "${OUT_DIR}/Contents/MacOS/${APP_NAME}"
+
+swift scripts/generate_icon.swift "${ICONSET_DIR}"
+iconutil -c icns "${ICONSET_DIR}" -o "${OUT_DIR}/Contents/Resources/${APP_NAME}.icns"
+rm -rf "${ICONSET_DIR}"
 
 cat > "${OUT_DIR}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -19,6 +24,8 @@ cat > "${OUT_DIR}/Contents/Info.plist" <<EOF
 <dict>
     <key>CFBundleExecutable</key>
     <string>${APP_NAME}</string>
+    <key>CFBundleIconFile</key>
+    <string>${APP_NAME}</string>
     <key>CFBundleIdentifier</key>
     <string>${BUNDLE_ID}</string>
     <key>CFBundleName</key>
@@ -26,9 +33,9 @@ cat > "${OUT_DIR}/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>0.2.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
     <string>15.0</string>
     <key>LSUIElement</key>

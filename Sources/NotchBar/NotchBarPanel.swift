@@ -8,6 +8,7 @@ final class NotchBarPanel: NSPanel {
     private var globalClickMonitor: Any?
     private var localClickMonitor: Any?
     private var localKeyMonitor: Any?
+    private weak var triggerWindow: NSWindow?
     private var onDismiss: (() -> Void)?
 
     init() {
@@ -55,11 +56,14 @@ final class NotchBarPanel: NSPanel {
     func show(
         items: [HiddenStatusItem],
         below geometry: NotchGeometry,
+        anchorBottomY: CGFloat,
+        triggerWindow: NSWindow?,
         needsScreenRecording: Bool,
         onSelect: @escaping (HiddenStatusItem) -> Void,
         onRequestScreenRecording: @escaping () -> Void,
         onDismiss: @escaping () -> Void
     ) {
+        self.triggerWindow = triggerWindow
         self.onDismiss = onDismiss
         rebuildContent(
             items: items,
@@ -76,7 +80,7 @@ final class NotchBarPanel: NSPanel {
         let minX = geometry.screenFrame.minX + 8
         let maxX = geometry.screenFrame.maxX - width - 8
         x = min(max(x, minX), maxX)
-        let y = geometry.notchRect.minY - height - 4
+        let y = anchorBottomY - height - 4
 
         setFrame(NSRect(x: x.rounded(), y: y.rounded(), width: width.rounded(), height: height.rounded()), display: true)
         orderFrontRegardless()
@@ -140,7 +144,7 @@ final class NotchBarPanel: NSPanel {
         }
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard let self else { return event }
-            if event.window != self {
+            if event.window != self && event.window != self.triggerWindow {
                 self.dismiss()
             }
             return event

@@ -1,99 +1,130 @@
 import AppKit
+import ApplicationServices
 import CoreGraphics
+import ServiceManagement
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var statusItem: NSStatusItem!
-    private let panel = NotchBarPanel()
+    private var triggerPanel: NotchTriggerPanel!
+    private let barPanel = NotchBarPanel()
+    private lazy var onboarding = OnboardingWindowController()
+    private var currentGeometry: NotchGeometry?
     private var isOpen = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Place the arrow near the right edge by default so a full notched menu bar doesn't hide it on launch.
-        UserDefaults.standard.register(defaults: [
-            "NSStatusItem Preferred Position NotchBarToggle": 260.0
-        ])
+        triggerPanel = NotchTriggerPanel(
+            onToggle: { [weak self] in self?.toggleBar() },
+            onContextMenu: { [weak self] event, view in self?.showContextMenu(event: event, view: view) }
+        )
 
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.autosaveName = "NotchBarToggle"
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(screensChanged),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
 
-        guard let button = statusItem.button else { return }
-        button.target = self
-        button.action = #selector(handleStatusClick(_:))
-        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        button.toolTip = "Show menu bar items hidden behind the notch"
-        updateIcon()
+        updateTriggerPlacement()
+        checkOnboardingOnLaunch()
     }
 
-    @objc private func handleStatusClick(_ sender: NSStatusBarButton) {
-        guard let event = NSApp.currentEvent else { return }
-        if event.type == .rightMouseUp {
-            showContextMenu()
-            return
-        }
+    @objc private func screensChanged() {
+        if isOpen { barPanel.dismiss() }
+        updateTriggerPlacement()
+    }
 
-        if isOpen {
-            panel.dismiss()
+    private func updateTriggerPlacement() {
+        if let (_, geometry) = StatusItemScanner.findNotchedScreen() {
+            currentGeometry = geometry
+            triggerPanel.attach(to: geometry)
         } else {
-            openBar()
+            currentGeometry = nil
+            triggerPanel.orderOut(nil)
         }
     }
 
-    private func openBar() {
-        let preferredScreen = statusItem.button?.window?.screen
-        guard let (_, geometry) = StatusItemScanner.findNotchedScreen(preferring: preferredScreen) else {
-            showNoNotchAlert()
+    private func checkOnboardingOnLaunch() {
+        Task { @MainActor [weak self] in
+            let screenOK = await StatusItemScanner.hasScreenRecordingAccess()
+            let axOK = AXIsProcessTrusted()
+            if !screenOK || !axOK {
+                self?.onboarding.showAndPoll()
+            }
+        }
+    }
+
+    private func toggleBar() {
+        if isOpen {
+            barPanel.dismiss()
             return
         }
+        guard let geometry = StatusItemScanner.findNotchedScreen()?.geometry else { return }
+        currentGeometry = geometry
+        triggerPanel.attach(to: geometry)
 
         isOpen = true
-        updateIcon()
+        triggerPanel.isBarOpen = true
 
         Task { @MainActor [weak self] in
             let scan = await StatusItemScanner.scanHiddenItems(on: geometry)
             guard let self, self.isOpen else { return }
-            self.panel.show(
+            self.barPanel.show(
                 items: scan.items,
                 below: geometry,
+                anchorBottomY: self.triggerPanel.bottomY,
+                triggerWindow: self.triggerPanel,
                 needsScreenRecording: scan.needsScreenRecording,
-                onSelect: { item in
-                    _ = StatusItemScanner.pressItem(item)
+                onSelect: { [weak self] item in
+                    if !StatusItemScanner.pressItem(item) && !AXIsProcessTrusted() {
+                        self?.onboarding.showAndPoll()
+                    }
                 },
                 onRequestScreenRecording: { [weak self] in
-                    self?.panel.dismiss()
-                    CGRequestScreenCaptureAccess()
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                        NSWorkspace.shared.open(url)
-                    }
+                    self?.barPanel.dismiss()
+                    self?.onboarding.showAndPoll()
                 },
                 onDismiss: { [weak self] in
                     self?.isOpen = false
-                    self?.updateIcon()
+                    self?.triggerPanel.isBarOpen = false
                 }
             )
         }
     }
 
-    private func updateIcon() {
-        let symbol = isOpen ? "chevron.up" : "chevron.down"
-        let cfg = NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
-        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: "NotchBar")?.withSymbolConfiguration(cfg)
-        img?.isTemplate = true
-        statusItem.button?.image = img
-    }
+    private func showContextMenu(event: NSEvent, view: NSView) {
+        if isOpen { barPanel.dismiss() }
 
-    private func showContextMenu() {
         let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "Quit NotchBar", action: #selector(quitApp), keyEquivalent: "q"))
-        statusItem.menu = menu
-        statusItem.button?.performClick(nil)
-        statusItem.menu = nil
+        let perms = NSMenuItem(title: "Permissions…", action: #selector(openOnboarding), keyEquivalent: "")
+        perms.target = self
+        menu.addItem(perms)
+
+        let login = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        login.target = self
+        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        menu.addItem(login)
+
+        menu.addItem(.separator())
+
+        let quit = NSMenuItem(title: "Quit NotchBar", action: #selector(quitApp), keyEquivalent: "q")
+        quit.target = self
+        menu.addItem(quit)
+
+        NSMenu.popUpContextMenu(menu, with: event, for: view)
     }
 
-    private func showNoNotchAlert() {
-        let alert = NSAlert()
-        alert.messageText = "No notched display found"
-        alert.informativeText = "NotchBar shows menu bar items hidden behind a MacBook notch."
-        alert.runModal()
+    @objc private func openOnboarding() {
+        onboarding.showAndPoll()
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {}
     }
 
     @objc private func quitApp() {

@@ -1,6 +1,6 @@
 # NotchBar
 
-A minimal macOS menu bar app that adds a dropdown arrow (`⌄`) to open a floating bar directly below the MacBook notch showing menu bar items hidden behind it.
+A minimal macOS utility that attaches a subtle dropdown tab (`⌄`) directly beneath the MacBook notch to reveal and click menu bar items hidden behind it. Never appears on external monitors without a notch.
 
 ## Build & Run
 
@@ -11,12 +11,12 @@ Requires macOS 15+ and Swift 6 (Xcode Command Line Tools).
 open build/NotchBar.app
 ```
 
-- **Left-click** `⌄` to toggle the bar below the notch (Escape or clicking outside closes it).
-- **Right-click** `⌄` to quit.
-- **⌘-drag** `⌄` to reposition it in the menu bar.
+- **Left-click** the small `⌄` tab under the notch to toggle the hidden items bar (Escape or clicking outside closes it).
+- **Right-click** the tab for **Permissions…**, **Launch at Login**, and **Quit NotchBar**.
 
 ## Permissions
 
+On first launch, a setup window guides you through granting:
 - **Screen Recording** — captures the live icons of hidden menu bar items via ScreenCaptureKit.
 - **Accessibility** — forwards clicks to hidden menu bar items via `AXExtrasMenuBar` (`AXPress`).
 

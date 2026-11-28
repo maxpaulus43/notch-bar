@@ -227,6 +227,10 @@ enum StatusItemScanner {
         return nil
     }
 
+    static func hasScreenRecordingAccess() async -> Bool {
+        (try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)) != nil
+    }
+
     static func scanHiddenItems(on geometry: NotchGeometry) async -> (items: [HiddenStatusItem], needsScreenRecording: Bool) {
         let rawList = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
         let layer25: [StatusWindowInfo] = rawList.compactMap { dict in
