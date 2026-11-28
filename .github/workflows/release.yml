@@ -14,6 +14,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Import Developer ID certificate
+        if: ${{ env.DEVELOPER_ID_CERT_P12 != '' }}
+        env:
+          DEVELOPER_ID_CERT_P12: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
+          DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+          CERT_PATH="$RUNNER_TEMP/cert.p12"
+
+          printf '%s' "$DEVELOPER_ID_CERT_P12" | base64 --decode > "$CERT_PATH"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$DEVELOPER_ID_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          rm -f "$CERT_PATH"
+
       - name: Build and self-test NotchBar.app
         env:
           VERSION: ${{ github.ref_name }}
@@ -21,8 +40,28 @@ jobs:
           VERSION="${VERSION#v}" ./scripts/bundle.sh
           ./build/NotchBar.app/Contents/MacOS/NotchBar --self-test
           ditto -c -k --keepParent build/NotchBar.app NotchBar.zip
-          echo "SHA256=$(shasum -a 256 NotchBar.zip | awk '{print $1}')" >> "$GITHUB_ENV"
           echo "CLEAN_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Notarize and staple
+        if: ${{ env.APPLE_APP_SPECIFIC_PASSWORD != '' }}
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          xcrun notarytool submit NotchBar.zip \
+            --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+            --wait
+          xcrun stapler staple build/NotchBar.app
+          spctl -a -vv build/NotchBar.app
+          rm -f NotchBar.zip
+          ditto -c -k --keepParent build/NotchBar.app NotchBar.zip
+
+      - name: Compute SHA256
+        run: |
+          echo "SHA256=$(shasum -a 256 NotchBar.zip | awk '{print $1}')" >> "$GITHUB_ENV"
 
       - name: Create GitHub Release
         env:
