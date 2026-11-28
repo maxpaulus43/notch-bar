@@ -62,6 +62,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         currentGeometry = geometry
         triggerPanel.attach(to: geometry)
 
+        // Match native macOS menu-bar behavior: if another monitor is focused,
+        // first click focuses the notched monitor and second click opens the bar.
+        if NSScreen.screens.count > 1 && !isNotchedDisplayFocused(geometry) {
+            focusNotchedDisplay(geometry)
+            return
+        }
+
         isOpen = true
         triggerPanel.isBarOpen = true
 
@@ -88,6 +95,79 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self?.triggerPanel.isBarOpen = false
                 }
             )
+        }
+    }
+
+    private func isNotchedDisplayFocused(_ geometry: NotchGeometry) -> Bool {
+        guard let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return true }
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        guard let frontWin = list.first(where: {
+            ($0[kCGWindowOwnerPID as String] as? pid_t) == frontPID &&
+            ($0[kCGWindowLayer as String] as? Int) == 0
+        }),
+              let boundsDict = frontWin[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: boundsDict)
+        else { return true }
+        return StatusItemLogic.isWindow(frame, on: geometry)
+    }
+
+    private func focusNotchedDisplay(_ geometry: NotchGeometry) {
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+
+        // Activate the topmost regular window already on the notched display (zero cursor movement).
+        for win in list {
+            guard (win[kCGWindowLayer as String] as? Int) == 0,
+                  let pid = win[kCGWindowOwnerPID as String] as? pid_t,
+                  pid != myPID,
+                  let boundsDict = win[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: boundsDict),
+                  frame.width > 50, frame.height > 50,
+                  StatusItemLogic.isWindow(frame, on: geometry)
+            else { continue }
+
+            if pid == NSWorkspace.shared.frontmostApplication?.processIdentifier {
+                raiseAXWindow(pid: pid, matching: frame)
+            } else {
+                NSRunningApplication(processIdentifier: pid)?.activate()
+            }
+            return
+        }
+
+        // Fallback if the notched display has no open windows: click empty menu bar space once.
+        let original = CGEvent(source: nil)?.location
+        let point = CGPoint(x: geometry.notchRect.minX - 4, y: geometry.cgTopY + 6)
+        if let src = CGEventSource(stateID: .hidSystemState),
+           let down = CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
+           let up = CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left) {
+            down.post(tap: .cghidEventTap)
+            up.post(tap: .cghidEventTap)
+            if let original {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) {
+                    CGWarpMouseCursorPosition(original)
+                    CGAssociateMouseAndMouseCursorPosition(1)
+                }
+            }
+        }
+    }
+
+    private func raiseAXWindow(pid: pid_t, matching target: CGRect) {
+        let axApp = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(axApp, 0.5)
+        var windowsRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef) == .success,
+              let windows = windowsRef as? [AXUIElement]
+        else { return }
+
+        for axWin in windows {
+            var posRef: CFTypeRef?
+            AXUIElementCopyAttributeValue(axWin, kAXPositionAttribute as CFString, &posRef)
+            var pos = CGPoint.zero
+            if let p = posRef { AXValueGetValue(p as! AXValue, .cgPoint, &pos) }
+            if abs(pos.x - target.minX) < 10 && abs(pos.y - target.minY) < 10 {
+                AXUIElementPerformAction(axWin, kAXRaiseAction as CFString)
+                return
+            }
         }
     }
 

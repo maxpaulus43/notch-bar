@@ -144,6 +144,17 @@ enum StatusItemLogic {
         case bundleItems
     }
 
+    /// Returns true if `windowFrame` (Quartz coords) has its center inside `geometry`'s display bounds.
+    static func isWindow(_ windowFrame: CGRect, on geometry: NotchGeometry) -> Bool {
+        let cgBounds = CGRect(
+            x: geometry.screenFrame.minX,
+            y: geometry.cgTopY,
+            width: geometry.screenFrame.width,
+            height: geometry.screenFrame.height
+        )
+        return cgBounds.contains(CGPoint(x: windowFrame.midX, y: windowFrame.midY))
+    }
+
     static func runSelfCheck() {
         let geo = notchGeometry(
             screenFrame: CGRect(x: -1728, y: -37, width: 1728, height: 1117),
@@ -203,6 +214,8 @@ enum StatusItemLogic {
             ]
         )
         precondition(secondaryMatch?.source == .bundleItems && secondaryMatch?.index == 1)
+        precondition(isWindow(CGRect(x: -1200, y: 100, width: 800, height: 600), on: geo))
+        precondition(!isWindow(CGRect(x: 300, y: 100, width: 800, height: 600), on: geo))
     }
 }
 
