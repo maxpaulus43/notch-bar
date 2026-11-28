@@ -72,12 +72,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func checkOnboardingOnLaunch() {
-        Task { @MainActor [weak self] in
-            let screenOK = await StatusItemScanner.hasScreenRecordingAccess()
-            let axOK = AXIsProcessTrusted()
-            if !screenOK || !axOK {
-                self?.onboarding.showAndPoll()
-            }
+        // Use CGPreflightScreenCaptureAccess() here so launch never triggers macOS's
+        // Screen Recording system dialog before the user clicks Grant.
+        let screenOK = CGPreflightScreenCaptureAccess()
+        let axOK = AXIsProcessTrusted()
+        if !screenOK || !axOK {
+            onboarding.showAndPoll()
         }
     }
 

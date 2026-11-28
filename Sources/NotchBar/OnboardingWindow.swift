@@ -15,6 +15,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
     private var pollTimer: Timer?
     private var hasScreen = false
     private var hasAX = false
+    private var hasRequestedScreenRecording = false
 
     init() {
         let win = NSWindow(
@@ -24,6 +25,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
             defer: false
         )
         win.title = "NotchBar Setup"
+        win.level = .floating
         win.isReleasedWhenClosed = false
         win.center()
         super.init(window: win)
@@ -150,15 +152,45 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func refreshStatus() {
+        let prevAX = hasAX
+        let prevScreen = hasScreen
         hasAX = AXIsProcessTrusted()
         loginCheckbox.state = SMAppService.mainApp.status == .enabled ? .on : .off
 
-        Task { @MainActor [weak self] in
-            let screenOK = await StatusItemScanner.hasScreenRecordingAccess()
-            guard let self else { return }
-            self.hasScreen = screenOK
-            self.applyStatusUI()
+        if CGPreflightScreenCaptureAccess() {
+            hasScreen = true
+            applyStatusUI()
+            if (!prevAX && hasAX) || (!prevScreen && hasScreen) {
+                bringToFront()
+            }
+            return
         }
+
+        // Only probe ScreenCaptureKit after the user explicitly clicked Grant (and after
+        // they leave System Settings), so we never pop macOS's prompt prematurely.
+        let settingsFrontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.systempreferences"
+        if hasRequestedScreenRecording && !settingsFrontmost {
+            Task { @MainActor [weak self] in
+                let screenOK = await StatusItemScanner.hasScreenRecordingAccess()
+                guard let self else { return }
+                let gained = !self.hasScreen && screenOK
+                self.hasScreen = screenOK
+                self.applyStatusUI()
+                if gained || (!prevAX && self.hasAX) {
+                    self.bringToFront()
+                }
+            }
+        } else {
+            applyStatusUI()
+            if !prevAX && hasAX {
+                bringToFront()
+            }
+        }
+    }
+
+    private func bringToFront() {
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
     }
 
     private func applyStatusUI() {
@@ -178,6 +210,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func grantScreenRecording() {
+        hasRequestedScreenRecording = true
         CGRequestScreenCaptureAccess()
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
             NSWorkspace.shared.open(url)
