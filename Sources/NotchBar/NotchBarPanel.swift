@@ -20,7 +20,7 @@ final class NotchBarPanel: NSPanel {
         )
 
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle, .transient]
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .transient]
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true

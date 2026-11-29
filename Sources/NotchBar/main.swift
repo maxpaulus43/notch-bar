@@ -23,6 +23,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             name: NSApplication.didChangeScreenParametersNotification,
             object: nil
         )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(spaceChanged),
+            name: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil
+        )
 
         updateTriggerPlacement()
         checkOnboardingOnLaunch()
@@ -31,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func screensChanged() {
         if isOpen { barPanel.dismiss() }
         updateTriggerPlacement()
+    }
+
+    @objc private func spaceChanged() {
+        if isOpen { barPanel.dismiss() }
     }
 
     private func updateTriggerPlacement() {

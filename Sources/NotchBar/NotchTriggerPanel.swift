@@ -17,7 +17,8 @@ final class NotchTriggerPanel: NSPanel {
         )
 
         level = .statusBar
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        // Omit .fullScreenAuxiliary so the tab stays hidden in fullscreen Spaces.
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
